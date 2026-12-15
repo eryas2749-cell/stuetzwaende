@@ -466,7 +466,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <script src="jszip.min.js"></script>
 <script>
 "use strict";
-var APPVER="0.51";
+var APPVER="0.52";
 var PP_SW=["Außergew. Veränderungen","Verschiebungen am Bauwerk","Verkehrssicherheit gegeben","Bewuchs","Risse","Schäden Stützwandfuß","Mauerwerk (Verband)","Mauerwerk (Steinschäden)","Mauerwerk (Fugenmörtel)","Beton (Abplatzungen)","Beton (Aussinterungen)","Beton (dauerelast. Fugen)","Beton (freiliegende Bew.)","Kopfbalken / Mauerkrone","Abdeckung","Absturzsicherung / Zaun","Treppen / -wangen","sonstige Mängel / Auffälligkeiten"];
 var TAGS_SW=["Übersicht","4 Bewuchs","5 Risse","6 Wandfuß","8 Steine","9 Fugen","14 Mauerkrone","15 Abdeckung","16 Zaun","17 Treppen","Graffiti","18 Sonstiges"];
 var BGS=[["nebel","Nebel","#7FA3D9","#B9A2E3","#3F6390"],["salbei","Salbei","#7DBF8E","#E3D27F","#3E6A52"],["sand","Sand","#F0A877","#E8938F","#8E4F37"],["lavendel","Lavendel","#A894EE","#EE9CC6","#5A4B93"],["graphit","Graphit","#9AA6B6","#C4BDB2","#36424F"]];
@@ -818,7 +818,9 @@ function viewListe(){
   if(SY.on&&SY.needLogin)h+='<button type="button" class="alert bad" data-act="login" style="text-align:left;font:inherit;cursor:pointer"><b>Synchronisierung angehalten</b> – Google-Anmeldung abgelaufen. Hier tippen zum Anmelden.</button>';
   else if(SY.on&&SY.err)h+='<a class="alert warn" href="#einst" style="text-decoration:none;color:inherit"><b>Synchronisierung gestört:</b> '+esc(SY.err)+'</a>';
   all.forEach(function(b){var m=massnOf(b);if(m)h+='<a class="alert bad" href="#bw-'+esc(b.id)+'" style="display:flex;justify-content:space-between;gap:10px;text-decoration:none;color:inherit"><span><b>Offen: '+esc(b.nr)+"</b> · "+esc(m)+'</span><span aria-hidden="true">›</span></a>'});
-  if(backupDue())h+='<button type="button" class="alert warn" data-act="backup" style="text-align:left;font:inherit;cursor:pointer;color:inherit"><b>Daten liegen nur auf diesem Gerät.</b> Letzte Sicherung '+(ls("lastBackup",0)?"vor mehr als 7 Tagen":"noch nie")+'. Hier tippen: Sicherung (ZIP) erstellen.</button>';
+  if(isIOS()&&!isStandalone())h+='<div class="alert bad"><b>Achtung: BauwerkCheck ist im Browser (Safari) geöffnet.</b> iOS löscht hier gespeicherte Daten, wenn die Seite 7 Tage nicht benutzt wird. Bitte nur über das Symbol auf dem Home-Bildschirm arbeiten (Safari → Teilen → „Zum Home-Bildschirm“).</div>';
+  if(!syncOk())h+='<a class="alert bad" href="#einst" style="text-decoration:none;color:inherit"><b>Synchronisierung ist aus – alle Daten liegen nur auf diesem Gerät.</b> Hier tippen und unter „Synchronisierung“ mit Google anmelden.</a>';
+  if(backupDue())h+='<button type="button" class="alert bad" data-act="backup" style="text-align:left;font:inherit;cursor:pointer;color:inherit"><b>Keine aktuelle Sicherung.</b> Letzte Sicherung '+(ls("lastBackup",0)?"vor mehr als 1 Tag":"noch nie")+'. Hier tippen: Sicherung an mich senden (WhatsApp, Dateien).</button>';
   if(run.length)h+=run.map(function(v){var b=S.bw[v.bw];return '<a class="alert warn" href="#bw-'+esc(b.id)+'" style="display:flex;justify-content:space-between;gap:10px;text-decoration:none;color:inherit"><span><b>Weiter: '+esc(b.nr)+"</b> · "+esc(b.name)+'</span><span aria-hidden="true">›</span></a>'}).join("");
   h+='<section class="glass panel">'+
     '<div class="srow"><input type="search" id="q" placeholder="Nummer, Name oder Straße …" value="'+esc(S.q)+'" aria-label="Bauwerke suchen" autocomplete="off"></div>';
@@ -2048,7 +2050,10 @@ function massnOf(b){var l=b.letzte;if(!l||b.massnOk===l.datum)return null;var u=
 function fotoCap(x,f,i){var pts=ppOf(x);return "Foto "+(i+1)+(f.pp!=null&&pts[f.pp]?" – Pkt. "+(f.pp+1)+" "+pts[f.pp].t:(f.tag?": "+f.tag:""))}
 function ppFotos(x,i){return x.fotos.filter(function(f){return f.pp===i}).length}
 /* ---------- Sicherungs-Erinnerung ---------- */
-function backupDue(){if(SY.on&&SY.email&&!SY.needLogin&&!SY.err)return false;var n=Object.keys(S.visits).length;if(!n)return false;var lb=ls("lastBackup",0);return Date.now()-lb>7*864e5}
+function syncOk(){return !!(SY.on&&SY.email&&!SY.needLogin&&!SY.err)}
+function backupDue(){if(syncOk())return false;var n=Object.keys(S.visits).length;if(!n)return false;var lb=ls("lastBackup",0);return Date.now()-lb>864e5}
+function isIOS(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)}
+function isStandalone(){return !!(navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches))}
 
 /* ---------- Wer / wann / Verlauf ---------- */
 function wer(){var u=me();return {n:u?u.name:(SET.pruefer||""),e:SY.email||"",u:u?u.id:""}}
@@ -2091,8 +2096,9 @@ function papierHtml(){var l=papier();if(!l.length)return "";
       '<div class="row"><button type="button" class="btn soft sm" style="flex:1" data-act="pkRestore" data-p="'+esc(e.id)+'">Wiederherstellen</button><button type="button" class="btn danger sm" data-act="pkPurge" data-p="'+esc(e.id)+'">Endgültig löschen</button></div></div>'}).join("")+"</section>"}
 
 /* ---------- Datensicherung, Import ---------- */
+function askBackup(){openModal('<div class="mbar"><b>Besichtigung gesichert?</b><button type="button" class="cglass cbtn" data-act="closeModal">Später</button></div><div class="glass panel" style="max-width:520px;margin:0 auto"><span class="small">Die Synchronisierung ist aus. Diese Besichtigung liegt nur auf diesem Handy. Senden Sie sich jetzt eine Sicherung (z. B. per WhatsApp an sich selbst oder in „Dateien“).</span><button type="button" class="btn block big" data-act="backupNow">Sicherung an mich senden</button></div>')}
 function backup(){
-  toast("Sicherung wird erstellt …",8000);lss("lastBackup",Date.now());
+  toast("Sicherung wird erstellt …",8000);
   var z=new JSZip();
   allBlobKeys().then(function(keys){
     return Promise.all(keys.map(function(k){return getBlob(k).then(function(bl){if(bl){z.file("blobs/"+encodeURIComponent(k),bl);return [k,bl.type]}})}));
@@ -2100,7 +2106,8 @@ function backup(){
     var t={};types.forEach(function(p){if(p)t[p[0]]=p[1]});
     z.file("daten.json",JSON.stringify({app:"besichtigung",version:APPVER,datum:new Date().toISOString(),settings:SET,bauwerke:bwList(),visits:Object.keys(S.visits).map(function(k){return S.visits[k]}),blobTypes:t}));
     return z.generateAsync({type:"blob"});
-  }).then(function(bl){download(new File([bl],"Besichtigung_Sicherung_"+today()+".zip",{type:"application/zip"}));toast("Sicherung erstellt.")}).catch(function(e){toast("Fehler: "+(e&&e.message||e))});
+  }).then(function(bl){S.bkFile=new File([bl],"Besichtigung_Sicherung_"+today()+".zip",{type:"application/zip"});var mb=(bl.size/1048576).toFixed(1).replace(".",",");
+    openModal('<div class="mbar"><b>Sicherung bereit</b><button type="button" class="cglass cbtn" data-act="closeModal">Schließen</button></div><div class="glass panel" style="max-width:520px;margin:0 auto"><span class="small">'+esc(S.bkFile.name)+' ('+mb+' MB). Am besten per WhatsApp an sich selbst oder in „Dateien“ / iCloud speichern.</span>'+(navigator.canShare&&navigator.canShare({files:[S.bkFile]})?'<button type="button" class="btn block big" data-act="bkShare">Senden / Speichern …</button>':"")+'<button type="button" class="btn soft block" data-act="bkDown">Herunterladen</button></div>')}).catch(function(e){toast("Fehler: "+(e&&e.message||e))});
 }
 function restore(file){
   JSZip.loadAsync(file).then(function(z){var j=z.file("daten.json");if(!j)throw new Error("Keine gültige Sicherung");
@@ -2219,6 +2226,9 @@ document.addEventListener("click",function(ev){
   if(a==="ctag"){S.tag=el.dataset.t;document.querySelectorAll("#ctags button").forEach(function(b2){b2.setAttribute("aria-pressed",String(b2.dataset.t===S.tag))});return}
   if(a==="refToggle"){var ri=$("refimg");ri.hidden=!ri.hidden;$("opWrap").hidden=ri.hidden;return}
   if(a==="backup"){backup();return}
+  if(a==="backupNow"){closeModal();backup();return}
+  if(a==="bkShare"&&S.bkFile){navigator.share({files:[S.bkFile],title:"BauwerkCheck Sicherung"}).then(function(){lss("lastBackup",Date.now());S.bkFile=null;closeModal();toast("Sicherung gesendet.");render()},function(e){if(!(e&&e.name==="AbortError"))toast("Teilen nicht möglich – bitte „Herunterladen“.",5000)});return}
+  if(a==="bkDown"&&S.bkFile){download(S.bkFile);lss("lastBackup",Date.now());S.bkFile=null;closeModal();toast("Sicherung heruntergeladen.");render();return}
   if(a==="saveArt"){saveArt(el.dataset.id);return}
   if(a==="delArt"){if(!confirm("Diese Bauwerksart löschen?"))return;ORG.types=ORG.types.filter(function(t){return t.id!==el.dataset.id});saveOrg();location.hash="#einst";return}
   if(a==="login"){login(false);return}
@@ -2239,7 +2249,7 @@ document.addEventListener("click",function(ev){
   if(a==="reset"){x.ja=x.ref.slice();x.sonder=false;logEdit(x,"Prüfpunkte zurückgesetzt");saveV(x);render();return}
   if(a==="rec"){recToggle(id);return}
   if(a==="dict"){dictToggle(id,el.dataset.k);return}
-  if(a==="finish"){if(S.dict)dictStop();S.show=S.show||{};S.show[x.bw]=x.id;finishVisit(x).then(function(){render();doneFx();var e=$("protPanel");if(e)e.scrollIntoView({behavior:"smooth",block:"start"})});return}
+  if(a==="finish"){if(S.dict)dictStop();S.show=S.show||{};S.show[x.bw]=x.id;finishVisit(x).then(function(){render();doneFx();var e=$("protPanel");if(e)e.scrollIntoView({behavior:"smooth",block:"start"});if(!syncOk())setTimeout(askBackup,900)});return}
   if(a==="reopen"){reopenVisit(x).then(render);return}
   if(a==="editLast"&&!el.dataset.ok){var sg=sigOf(x);needFreigabe(x,"Ändern").then(function(ok){if(!ok)return;
       if((sg.b||sg.v)&&!(x.freigabe&&Date.parse(x.freigabe.bis)>Date.now()&&lockInfo(x)&&lockInfo(x).bis<Date.now())&&!confirm("Das Protokoll ist schon unterschrieben. Bei einer Änderung werden die Unterschriften entfernt und müssen neu geleistet werden.\n\nFortfahren?"))return;
