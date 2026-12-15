@@ -609,7 +609,7 @@ function applyRemote(d){
     if(typ==="bw"){var ob=S.bw[id];toPapier({typ:"bw",bw:ob,visits:[],nr:ob.nr,name:ob.name,am:am,von:von,remote:true});delete S.bw[id];del("bauwerke",id)}
     else{var xv=S.visits[id],xb=S.bw[xv.bw]||{};toPapier({typ:"v",v:xv,nr:xb.nr||xv.bw,name:xb.name||"",am:am,von:von,remote:true});(xv.fotos||[]).concat(xv.audios||[]).forEach(function(f){delete SY.ob.blobs[f.key]});saveOb();delete S.visits[id];del("visits",id)}return true}
   if(!loc){if((SY.tomb[d.k]||0)>=d.upd)return false;if(typ==="bw")saveB(d.d,true);else saveV(d.d,true);return true}
-  if(typ==="bw"){if(d.upd<=lu)return false;saveB(d.d,true);delete SY.ob.rec[d.k];saveOb();return true}
+  if(typ==="bw"){if(d.upd<=lu&&!SY.restore)return false;saveB(d.d,true);delete SY.ob.rec[d.k];saveOb();return true}
   var r=d.d,remoteWins=d.upd>lu,dl=(loc.del||[]).concat(r.del||[]).filter(function(k,i,a){return a.indexOf(k)===i});
   var base=Object.assign({},remoteWins?r:loc);base.del=dl;base.fotos=mergeList(base.fotos||[],(remoteWins?loc:r).fotos||[],dl);base.audios=mergeList(base.audios||[],(remoteWins?loc:r).audios||[],dl);
   base.trash=mergeTrash(loc.trash,r.trash);
@@ -680,7 +680,8 @@ function syncNow(){
   if(!tokOk()){SY.needLogin=true;updSync();maybeSilent();return Promise.resolve()}
   SY.busy=true;SY.err="";SY.errs=[];updSync();var changed=false;
   var email=SY.email?Promise.resolve():jget("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)").then(function(j){SY.email=j.user&&j.user.emailAddress||"";lss("gEmail",SY.email)}).catch(function(){});
-  return email.then(function(){firstUpload();return pull()}).then(function(c){changed=c}).then(pushBlobs).then(pushProts).then(pushRecs).then(pushTrash)
+  var initial=!ls("initPushed",false);
+  return email.then(function(){if(initial){SY.restore=true;return pull().then(function(c){SY.restore=false;firstUpload();return c},function(e){SY.restore=false;throw e})}firstUpload();return pull()}).then(function(c){changed=c}).then(pushBlobs).then(pushProts).then(pushRecs).then(pushTrash)
     .then(function(){SY.needLogin=false;if(SY.errs.length){var u={};SY.errs.forEach(function(x){u[x]=(u[x]||0)+1});SY.err=Object.keys(u).map(function(x){return x+(u[x]>1?" ("+u[x]+"×)":"")}).join(" · ")}else{SY.last=Date.now();lss("lastSync",SY.last)}})
     .catch(function(e){if(e&&e.message==="auth"){SY.needLogin=true;SY.err="";maybeSilent()}else SY.err=navigator.onLine?errText(e):"Offline – wird später übertragen";console.error("[Sync]",e&&e.where||"",e)})
     .then(function(){SY.busy=false;updSync();if(changed)renderSoon()});
@@ -1332,7 +1333,7 @@ function viewEinst(){
     "</section>"+
     '<details class="glass" id="lookDet"'+(S.lookDet?" open":"")+'><summary>Darstellung</summary><div class="panel" id="lookIn">'+lookHtml(true)+"</div></details>";
   h+='<section class="glass panel" id="sync"><h3>Synchronisierung (Google Drive)</h3><span class="small" id="syncStat">'+esc(syncText())+'</span>'+
-    (!SY.on||SY.needLogin?'<button type="button" class="btn block" data-act="login">Mit Google anmelden</button>':'<button type="button" class="btn soft block" data-act="syncNow">Jetzt synchronisieren</button>')+
+    (!SY.on||SY.needLogin?'<button type="button" class="btn block" data-act="login">Mit Google anmelden</button>':'<button type="button" class="btn soft block" data-act="syncNow">Jetzt synchronisieren</button><button type="button" class="btn soft block" data-act="syncReload">Alles aus Google Drive neu laden</button>')+
     '<span class="muted small">Handy und Büro-PC mit demselben Google-Konto anmelden.</span>'+
     (SY.on?'<button type="button" class="btn danger sm" data-act="logout" style="align-self:flex-start">Abmelden</button>':"")+"</section>";
   h+='<details class="glass" id="verwDet"'+(S.einstOpen?" open":"")+'><summary>Verwaltung</summary><div class="panel">'+
@@ -2234,6 +2235,7 @@ document.addEventListener("click",function(ev){
   if(a==="login"){login(false);return}
   if(a==="logout"){if(!confirm("Von Google abmelden? Die Daten bleiben auf diesem Gerät."))return;logout();render();return}
   if(a==="syncNow"){if(!tokOk()){login(false);return}syncNow();return}
+  if(a==="syncReload"){if(!tokOk()){login(false);return}lss("lastPull","");lss("initPushed",false);toast("Alle Daten werden aus Google Drive geladen …",8000);syncNow().then(function(){toast(SY.err?"Fehler: "+SY.err:"Daten aus Google Drive geladen.",6000);render()});return}
   if(a==="wipe"){if(!confirm("Wirklich ALLE Daten auf diesem Gerät löschen?\n\nOhne Synchronisierung oder Sicherung sind sie dann verloren."))return;wipe();return}
   if(!x)return;
   if(a==="viewFoto"){viewFoto(id,+el.dataset.i);return}
