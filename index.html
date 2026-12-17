@@ -466,7 +466,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <script src="jszip.min.js"></script>
 <script>
 "use strict";
-var APPVER="0.52";
+var APPVER="0.53";
 var PP_SW=["Außergew. Veränderungen","Verschiebungen am Bauwerk","Verkehrssicherheit gegeben","Bewuchs","Risse","Schäden Stützwandfuß","Mauerwerk (Verband)","Mauerwerk (Steinschäden)","Mauerwerk (Fugenmörtel)","Beton (Abplatzungen)","Beton (Aussinterungen)","Beton (dauerelast. Fugen)","Beton (freiliegende Bew.)","Kopfbalken / Mauerkrone","Abdeckung","Absturzsicherung / Zaun","Treppen / -wangen","sonstige Mängel / Auffälligkeiten"];
 var TAGS_SW=["Übersicht","4 Bewuchs","5 Risse","6 Wandfuß","8 Steine","9 Fugen","14 Mauerkrone","15 Abdeckung","16 Zaun","17 Treppen","Graffiti","18 Sonstiges"];
 var BGS=[["nebel","Nebel","#7FA3D9","#B9A2E3","#3F6390"],["salbei","Salbei","#7DBF8E","#E3D27F","#3E6A52"],["sand","Sand","#F0A877","#E8938F","#8E4F37"],["lavendel","Lavendel","#A894EE","#EE9CC6","#5A4B93"],["graphit","Graphit","#9AA6B6","#C4BDB2","#36424F"]];
@@ -737,7 +737,12 @@ function saveV(v,remote){S.visits[v.id]=v;if(S.files)delete S.files[v.id];if(!re
 function saveB(b,remote){S.bw[b.id]=b;if(!remote){b.upd=Date.now();markDirty("bw:"+b.id)}return put("bauwerke",b).catch(function(){toast("Speichern fehlgeschlagen.")})}
 function bwList(){return Object.keys(S.bw).map(function(k){return S.bw[k]})}
 function year(){return today().slice(0,4)}
-function doneThisYear(b){return !!(b.letzte&&String(b.letzte.datum).slice(0,4)===year())||!!(b.plan&&planExt(b))}
+function hakOf(b,y){y=y||year();return b&&b.hak&&b.hak[y]||null}
+function doneThisYear(b){return !!(b.letzte&&String(b.letzte.datum).slice(0,4)===year())||!!(b.plan&&planExt(b))||!!hakOf(b)}
+function hakToggle(id){var b=S.bw[id];if(!b)return;var y=year();b.hak=b.hak||{};var w=wer();
+  if(b.hak[y]){delete b.hak[y];toast(b.nr+": Haken entfernt.")}else{var d=prompt(b.nr+" – besichtigt am (TT.MM.JJJJ):",deDate(today()));if(d===null)return;var m=String(d).match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+    b.hak[y]={datum:m?m[3]+"-"+pad(+m[2])+"-"+pad(+m[1]):today(),n:w.n,e:w.e,t:new Date().toISOString()};toast(b.nr+" als besichtigt abgehakt.")}
+  saveB(b).then(render)}
 function hasMangel(b){var l=b.letzte,pp=ppOf(l);return !!(l&&l.ja&&l.ja.some(function(x,i){return x&&pp[i]&&!pp[i].pos}))}
 function unsafe(b){var l=b.letzte,pp=ppOf(l);return !!(l&&l.ja&&l.ja.some(function(x,i){return !x&&pp[i]&&pp[i].pos}))}
 function visitsOf(bwId){return Object.keys(S.visits).map(function(k){return S.visits[k]}).filter(function(v){return v.bw===bwId}).sort(function(a,b){return b.datum.localeCompare(a.datum)||String(b.ende||"~").localeCompare(String(a.ende||"~"))})}
@@ -834,7 +839,8 @@ function viewListe(){
     (S.selMode?'<div class="alert warn" style="margin:0">Protokolle antippen, die gedruckt werden sollen. Bei jedem einzeln „ohne/mit Fotos“ wählen. <button type="button" class="btn soft sm" data-act="selAll" style="margin-top:6px">Alle angezeigten auswählen</button></div>':"")+
     '<div class="count"><span class="small muted"></span>'+
     '<div class="seg" role="group" aria-label="Filter"><button type="button" data-act="filt" data-f="alle" aria-pressed="'+(S.filter!=="offen")+'">Alle</button><button type="button" data-act="filt" data-f="offen" aria-pressed="'+(S.filter==="offen")+'">Noch offen</button><button type="button" data-act="filt" data-f="heute" aria-pressed="'+(S.filter==="heute")+'">Heute'+(plan().ids.length?" ("+plan().ids.filter(function(i){return doneToday(S.bw[i])}).length+"/"+plan().ids.length+")":"")+'</button></div></div>'+
-    (S.filter==="heute"?'<button type="button" class="btn '+(S.planEdit?"":"soft ")+'sm" data-act="planEdit" style="align-self:flex-start">'+(S.planEdit?"Auswahl fertig":"Bauwerke für heute auswählen")+"</button>":"")+"</section>";
+    (S.filter==="heute"?'<button type="button" class="btn '+(S.planEdit?"":"soft ")+'sm" data-act="planEdit" style="align-self:flex-start">'+(S.planEdit?"Auswahl fertig":"Bauwerke für heute auswählen")+"</button>":"")+
+    (S.planEdit||S.selMode?"":'<button type="button" class="btn '+(S.hakEdit?"":"soft ")+'sm" data-act="hakEdit" style="align-self:flex-start">'+(S.hakEdit?"Abhaken fertig":"✓ Erledigte abhaken")+"</button>"+(S.hakEdit?'<span class="small muted">Bauwerke antippen, die '+y+' schon besichtigt sind (z. B. ohne Protokoll in der App). Nochmal antippen entfernt den Haken.</span>':""))+"</section>";
   h+='<div id="results">'+resultsHtml()+"</div>";
   return h;
 }
@@ -846,6 +852,7 @@ function tstat(b){var x=curVisit(b);if(x&&x.status==="abgeschlossen"&&x.datum!==
   if(x)return x.status==="abgeschlossen"?'<span class="ts ok"><span><i class="sd"></i>heute ✓</span></span>':'<span class="ts run"><span><i class="sd"></i>in Arbeit</span></span>';
   if(planSkip(b)&&!doneThisYear(b))return '<span class="ts neu"><span><i class="sd"></i>keine Bes.</span><small>'+year()+" Prüfung</small></span>";
   var pe=planExt(b);if(pe&&!(b.letzte&&String(b.letzte.datum).slice(0,4)===year()))return '<span class="ts ok"><span><i class="sd"></i>lt. Plan ✓</span><small>'+deDate(pe.datum)+"</small></span>";
+  var hk=hakOf(b);if(hk&&!(b.letzte&&String(b.letzte.datum).slice(0,4)===year()))return '<span class="ts ok"><span><i class="sd"></i>abgehakt ✓</span><small>'+deDate(hk.datum)+"</small></span>";
   if(!b.letzte)return '<span class="ts neu"><span><i class="sd"></i>neu</span></span>';
   var c=unsafe(b)?"bad":hasMangel(b)?"warn":"ok",w=unsafe(b)?"nicht verkehrssicher":hasMangel(b)?"Befund":"o. B.";
   return '<span class="ts '+c+'"><span><i class="sd"></i>'+w+"</span><small>"+deDate(b.letzte.datum)+"</small></span>"}
@@ -855,6 +862,7 @@ function resultsHtml(){
   return '<div class="glass tlist"><div class="thead"><span>Nr.</span><span>Bauwerk</span><span style="text-align:right">Letzte</span></div>'+list.map(function(o){var b=o.b,t=typeOf(b);
     var sub=[b.bezirk?grp(t)+" "+b.bezirk:"",o.d!=null?"≈ "+fmtDist(o.d)+" Luftlinie":""].filter(Boolean).join(" · ");
     if(S.planEdit)return '<button type="button" class="trow" data-act="planToggle" data-bw="'+esc(b.id)+'" style="width:100%;border:0;border-bottom:1px solid var(--line);background:'+(inPlan(b.id)?"var(--okbg)":"transparent")+';font:inherit;text-align:left;cursor:pointer;color:inherit"><span class="tn">'+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+"</b>"+(sub?"<span>"+esc(sub)+"</span>":"")+'</span><span class="ts '+(inPlan(b.id)?"ok":"")+'">'+(inPlan(b.id)?"✓ heute":"+")+"</span></button>";
+    if(S.hakEdit){var hk=hakOf(b),dz=doneThisYear(b),fest=dz&&!hk;return '<button type="button" class="trow" '+(fest?"disabled ":"")+'data-act="hakToggle" data-bw="'+esc(b.id)+'" style="width:100%;border:0;border-bottom:1px solid var(--line);background:'+(dz?"var(--okbg)":"transparent")+';font:inherit;text-align:left;cursor:'+(fest?"default":"pointer")+';color:inherit"><span class="tn"><i class="mk '+(dz?"ok":"op")+'">'+(dz?"✓":"")+"</i>"+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+"</b><span>"+(hk?"abgehakt "+deDate(hk.datum)+(hk.n?" · "+esc(hk.n):""):fest?"mit Protokoll / lt. Plan erledigt":esc(sub))+"</span></span><span class=\"ts "+(dz?"ok":"")+"\">"+(dz?"✓":"+")+"</span></button>"}
     var dy=doneThisYear(b),sk=!dy&&planSkip(b),mk='<i class="mk '+(dy?"ok":sk?"sk":"op")+'" aria-label="'+(dy?year()+" besichtigt":sk?"keine Besichtigung":"offen")+'">'+(dy?"✓":sk?"–":"")+"</i>";
     if(S.selMode){var sv0=selVisit(b),on=!!(S.sel&&S.sel[b.id]);if(!sv0)return '<div class="trow skp"><span class="tn">'+mk+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+'</b><span>kein Protokoll vorhanden</span></span><span></span></div>';
       return '<div class="trow'+(on?" sel":"")+'"><button type="button" data-act="selRow" data-bw="'+esc(b.id)+'" style="display:contents;font:inherit;color:inherit"><span class="tn"><i class="mk '+(on?"ok":"op")+'">'+(on?"✓":"")+"</i>"+esc(b.nr)+'</span><span class="tm" style="text-align:left"><b>'+esc(b.name)+"</b><span>Protokoll "+deDate(sv0.datum)+" · "+sv0.fotos.length+" Fotos</span></span></button>"+
@@ -1158,6 +1166,8 @@ function besKopf(b,x){var y=year(),dy=doneThisYear(b),sk=planSkip(b),pe=planExt(
   var h='<section class="glass panel" id="bes">'+stepH(null,"Besichtigung "+y,'<span class="chip '+(dy?"ok":sk?"":"warn")+'">'+(dy?"erledigt ✓":sk?"keine":"offen")+"</span>");
   if(sk)h+='<span class="small">Lt. Begehungsplan '+y+" keine Besichtigung"+(pl.pruef?" ("+esc(pl.pruef)+")":"")+".</span>";
   if(pe&&!(b.letzte&&String(b.letzte.datum).slice(0,4)===y))h+='<span class="small">Lt. Begehungsplan besichtigt am '+deDate(pe.datum)+(pe.zeichen?" ("+esc(pe.zeichen)+")":"")+" – ohne Protokoll in BauwerkCheck.</span>";
+  var hk=hakOf(b);if(hk)h+='<span class="small">Als besichtigt abgehakt am '+deDate(hk.datum)+(hk.n?" ("+esc(hk.n)+")":"")+' – ohne Protokoll in BauwerkCheck. <button type="button" class="btn soft sm" data-act="hakToggle" data-bw="'+esc(b.id)+'">Haken entfernen</button></span>';
+  else if(!dy&&!x)h+='<button type="button" class="btn soft sm" style="align-self:flex-start" data-act="hakToggle" data-bw="'+esc(b.id)+'">✓ Schon besichtigt – abhaken</button>';
   if(!x)h+='<button type="button" class="btn block big" data-act="start" data-bw="'+esc(b.id)+'">Besichtigung starten</button>'+
     '<button type="button" class="btn soft sm" style="align-self:flex-start" data-act="planToggle" data-bw="'+esc(b.id)+'">'+(inPlan(b.id)?"✓ Für heute eingeplant":"Für heute einplanen")+"</button>";
   return h+"</section>"}
@@ -2196,7 +2206,9 @@ document.addEventListener("click",function(ev){
   if(a==="setOpt"){var k=el.dataset.k,val=el.dataset.v;SET[k]=k==="fotoMax"?+val:val;saveSet();S.files={};applyLook();if(k==="glas"||k==="look"||k==="motion")lookRefresh();else render();return}
   if(a==="hg"){SET.hgFoto=el.dataset.v==="foto";saveSet();applyLook();lookRefresh();if(SET.hgFoto)getBlob("hintergrund").then(function(bl){if(!bl)toast("Jetzt „Foto wählen“ tippen.")});return}
   if(a==="reflex"){SET.reflex=!SET.reflex;saveSet();if(SET.reflex)startReflex(true);else setLight(25,0);lookRefresh();return}
-  if(a==="planEdit"){S.planEdit=!S.planEdit;render();return}
+  if(a==="planEdit"){S.planEdit=!S.planEdit;S.hakEdit=false;render();return}
+  if(a==="hakEdit"){S.hakEdit=!S.hakEdit;render();return}
+  if(a==="hakToggle"){hakToggle(el.dataset.bw);return}
   if(a==="planToggle"){planToggle(el.dataset.bw);render();return}
   if(a==="massnOk"){var mb=S.bw[el.dataset.bw];if(!confirm("Maßnahme als erledigt eintragen?"))return;mb.massnOk=mb.letzte.datum;var mw=wer();mb.massnLog={t:new Date().toISOString(),n:mw.n,e:mw.e};saveB(mb);render();toast("Als erledigt eingetragen");return}
   if(a==="filt"){S.filter=el.dataset.f;if(view().name==="liste"){ev&&ev.preventDefault&&ev.preventDefault();render()}return}
