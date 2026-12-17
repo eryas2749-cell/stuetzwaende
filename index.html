@@ -466,7 +466,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <script src="jszip.min.js"></script>
 <script>
 "use strict";
-var APPVER="0.53";
+var APPVER="0.54";
 var PP_SW=["Außergew. Veränderungen","Verschiebungen am Bauwerk","Verkehrssicherheit gegeben","Bewuchs","Risse","Schäden Stützwandfuß","Mauerwerk (Verband)","Mauerwerk (Steinschäden)","Mauerwerk (Fugenmörtel)","Beton (Abplatzungen)","Beton (Aussinterungen)","Beton (dauerelast. Fugen)","Beton (freiliegende Bew.)","Kopfbalken / Mauerkrone","Abdeckung","Absturzsicherung / Zaun","Treppen / -wangen","sonstige Mängel / Auffälligkeiten"];
 var TAGS_SW=["Übersicht","4 Bewuchs","5 Risse","6 Wandfuß","8 Steine","9 Fugen","14 Mauerkrone","15 Abdeckung","16 Zaun","17 Treppen","Graffiti","18 Sonstiges"];
 var BGS=[["nebel","Nebel","#7FA3D9","#B9A2E3","#3F6390"],["salbei","Salbei","#7DBF8E","#E3D27F","#3E6A52"],["sand","Sand","#F0A877","#E8938F","#8E4F37"],["lavendel","Lavendel","#A894EE","#EE9CC6","#5A4B93"],["graphit","Graphit","#9AA6B6","#C4BDB2","#36424F"]];
@@ -565,7 +565,7 @@ function api(method,url,body,headers){
 function jget(url){return api("GET",url).then(function(r){return r.json()})}
 function qs(o){return new URLSearchParams(o).toString()}
 function qv(s){return String(s).replace(/\\/g,"\\\\").replace(/'/g,"\\'")}
-function dList(q){var out=[];function page(t){var o={q:q,fields:"nextPageToken,files(id,name,appProperties,modifiedTime)",pageSize:"1000",spaces:"drive"};if(t)o.pageToken=t;
+function dList(q){var out=[];function page(t){var o={q:q,fields:"nextPageToken,files(id,name,appProperties,modifiedTime,createdTime)",pageSize:"1000",spaces:"drive"};if(t)o.pageToken=t;
   return jget(DAPI+"?"+qs(o)).then(function(j){out=out.concat(j.files||[]);return j.nextPageToken?page(j.nextPageToken):out})}return page()}
 function dCreate(meta,blob){
   if(!blob)return api("POST",DAPI+"?fields=id,modifiedTime",JSON.stringify(meta),{"Content-Type":"application/json; charset=UTF-8"}).then(function(r){return r.json()});
@@ -577,7 +577,7 @@ function dGet(id){return api("GET",DAPI+"/"+id+"?alt=media")}
 function ensureFolder(prop,val,name,parent){
   var key=prop+"="+val;if(SY.dm.folders[key])return Promise.resolve(SY.dm.folders[key]);
   return dList("appProperties has { key='"+prop+"' and value='"+qv(val)+"' } and trashed=false").then(function(f){
-    if(f.length)return f[0].id;var m={name:name,mimeType:FOLDER,appProperties:{}};m.appProperties[prop]=val;if(parent)m.parents=[parent];
+    if(f.length){f.sort(function(a,b){return String(a.createdTime).localeCompare(String(b.createdTime))});return f[0].id}var m={name:name,mimeType:FOLDER,appProperties:{}};m.appProperties[prop]=val;if(parent)m.parents=[parent];
     return dCreate(m).then(function(j){return j.id})}).then(function(id){SY.dm.folders[key]=id;saveDm();return id})}
 function ensureRoot(){return ensureFolder("bbApp","root","BauwerkCheck")}
 function ensureData(){return ensureRoot().then(function(r){return ensureFolder("bbApp","daten","_Daten (nicht ändern)",r)})}
@@ -608,7 +608,7 @@ function applyRemote(d){
     var von=d.by||{n:"anderes Gerät",e:""},am=new Date(d.upd).toISOString();
     if(typ==="bw"){var ob=S.bw[id];toPapier({typ:"bw",bw:ob,visits:[],nr:ob.nr,name:ob.name,am:am,von:von,remote:true});delete S.bw[id];del("bauwerke",id)}
     else{var xv=S.visits[id],xb=S.bw[xv.bw]||{};toPapier({typ:"v",v:xv,nr:xb.nr||xv.bw,name:xb.name||"",am:am,von:von,remote:true});(xv.fotos||[]).concat(xv.audios||[]).forEach(function(f){delete SY.ob.blobs[f.key]});saveOb();delete S.visits[id];del("visits",id)}return true}
-  if(!loc){if((SY.tomb[d.k]||0)>=d.upd)return false;if(typ==="bw")saveB(d.d,true);else saveV(d.d,true);return true}
+  if(!loc){if((SY.tomb[d.k]||0)>=d.upd)return false;if(typ==="bw")saveB(d.d,true);else{saveV(d.d,true);var vb=S.bw[d.d.bw];if(vb&&d.d.status==="abgeschlossen"&&(!vb.letzte||String(vb.letzte.datum||"")<String(d.d.datum||""))){try{vb.letzte=letzteFrom(d.d);saveB(vb)}catch(e){}}}return true}
   if(typ==="bw"){if(d.upd<=lu&&!SY.restore)return false;saveB(d.d,true);delete SY.ob.rec[d.k];saveOb();return true}
   var r=d.d,remoteWins=d.upd>lu,dl=(loc.del||[]).concat(r.del||[]).filter(function(k,i,a){return a.indexOf(k)===i});
   var base=Object.assign({},remoteWins?r:loc);base.del=dl;base.fotos=mergeList(base.fotos||[],(remoteWins?loc:r).fotos||[],dl);base.audios=mergeList(base.audios||[],(remoteWins?loc:r).audios||[],dl);
@@ -623,7 +623,8 @@ function applyRemote(d){
 }
 function pull(){
   return ensureData().then(function(dd){var since=ls("lastPull","");
-    return dList("'"+dd+"' in parents and trashed=false"+(since?" and modifiedTime >= '"+since+"'":"")).then(function(files){
+    return dList("appProperties has { key='bbApp' and value='daten' } and trashed=false").catch(function(){return []}).then(function(ff){var ids=[dd];ff.forEach(function(f){if(ids.indexOf(f.id)<0)ids.push(f.id)});SY.dataFolders=ids.length;
+    return dList("("+ids.map(function(i){return "'"+i+"' in parents"}).join(" or ")+") and trashed=false"+(since?" and modifiedTime >= '"+since+"'":""))}).then(function(files){SY.pullN={files:files.length,v:files.filter(function(f){return /^v:/.test(f.appProperties&&f.appProperties.bbKey||"")}).length};
       var max=since,changed=false,todo=files.filter(function(f){var k=f.appProperties&&f.appProperties.bbKey;if(!k)return false;
         if(f.modifiedTime>max)max=f.modifiedTime;var known=SY.dm.files[k];if(!known)SY.dm.files[k]=f.id;
         return SY.pushed[f.id]!==f.modifiedTime});
@@ -738,7 +739,7 @@ function saveB(b,remote){S.bw[b.id]=b;if(!remote){b.upd=Date.now();markDirty("bw
 function bwList(){return Object.keys(S.bw).map(function(k){return S.bw[k]})}
 function year(){return today().slice(0,4)}
 function hakOf(b,y){y=y||year();return b&&b.hak&&b.hak[y]||null}
-function doneThisYear(b){return !!(b.letzte&&String(b.letzte.datum).slice(0,4)===year())||!!(b.plan&&planExt(b))||!!hakOf(b)}
+function doneThisYear(b){var y=year();return !!(b.letzte&&String(b.letzte.datum).slice(0,4)===y)||!!(b.plan&&planExt(b))||!!hakOf(b)||Object.keys(S.visits).some(function(k){var v=S.visits[k];return v.bw===b.id&&v.status==="abgeschlossen"&&String(v.datum).slice(0,4)===y})}
 function hakToggle(id){var b=S.bw[id];if(!b)return;var y=year();b.hak=b.hak||{};var w=wer();
   if(b.hak[y]){delete b.hak[y];toast(b.nr+": Haken entfernt.")}else{var d=prompt(b.nr+" – besichtigt am (TT.MM.JJJJ):",deDate(today()));if(d===null)return;var m=String(d).match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
     b.hak[y]={datum:m?m[3]+"-"+pad(+m[2])+"-"+pad(+m[1]):today(),n:w.n,e:w.e,t:new Date().toISOString()};toast(b.nr+" als besichtigt abgehakt.")}
@@ -2247,7 +2248,7 @@ document.addEventListener("click",function(ev){
   if(a==="login"){login(false);return}
   if(a==="logout"){if(!confirm("Von Google abmelden? Die Daten bleiben auf diesem Gerät."))return;logout();render();return}
   if(a==="syncNow"){if(!tokOk()){login(false);return}syncNow();return}
-  if(a==="syncReload"){if(!tokOk()){login(false);return}lss("lastPull","");lss("initPushed",false);toast("Alle Daten werden aus Google Drive geladen …",8000);syncNow().then(function(){toast(SY.err?"Fehler: "+SY.err:"Daten aus Google Drive geladen.",6000);render()});return}
+  if(a==="syncReload"){if(!tokOk()){login(false);return}lss("lastPull","");lss("initPushed",false);toast("Alle Daten werden aus Google Drive geladen …",8000);syncNow().then(function(){var pn=SY.pullN||{files:0,v:0};toast(SY.err?"Fehler: "+SY.err:"Google Drive ("+(SY.email||"?")+"): "+pn.files+" Datensätze, davon "+pn.v+" Besichtigungen gefunden"+(SY.dataFolders>1?" ("+SY.dataFolders+" Datenordner)":"")+". In der App jetzt "+Object.keys(S.visits).length+" Besichtigungen.",12000);render()});return}
   if(a==="wipe"){if(!confirm("Wirklich ALLE Daten auf diesem Gerät löschen?\n\nOhne Synchronisierung oder Sicherung sind sie dann verloren."))return;wipe();return}
   if(!x)return;
   if(a==="viewFoto"){viewFoto(id,+el.dataset.i);return}
