@@ -425,6 +425,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .months div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:10px;color:var(--muted)}
 .months i{display:block;width:70%;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}.months b{font-size:10px;color:var(--fg);height:12px}
 @media (max-width:420px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.rnum{display:inline-block;min-width:1.6em;color:var(--ok)}
 </style>
 </head>
 <body>
@@ -466,7 +467,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <script src="jszip.min.js"></script>
 <script>
 "use strict";
-var APPVER="0.57";
+var APPVER="0.58";
 var PP_SW=["Außergew. Veränderungen","Verschiebungen am Bauwerk","Verkehrssicherheit gegeben","Bewuchs","Risse","Schäden Stützwandfuß","Mauerwerk (Verband)","Mauerwerk (Steinschäden)","Mauerwerk (Fugenmörtel)","Beton (Abplatzungen)","Beton (Aussinterungen)","Beton (dauerelast. Fugen)","Beton (freiliegende Bew.)","Kopfbalken / Mauerkrone","Abdeckung","Absturzsicherung / Zaun","Treppen / -wangen","sonstige Mängel / Auffälligkeiten"];
 var TAGS_SW=["Übersicht","4 Bewuchs","5 Risse","6 Wandfuß","8 Steine","9 Fugen","14 Mauerkrone","15 Abdeckung","16 Zaun","17 Treppen","Graffiti","18 Sonstiges"];
 var BGS=[["nebel","Nebel","#7FA3D9","#B9A2E3","#3F6390"],["salbei","Salbei","#7DBF8E","#E3D27F","#3E6A52"],["sand","Sand","#F0A877","#E8938F","#8E4F37"],["lavendel","Lavendel","#A894EE","#EE9CC6","#5A4B93"],["graphit","Graphit","#9AA6B6","#C4BDB2","#36424F"]];
@@ -712,7 +713,7 @@ function delBlob(k){return tx("blobs","readwrite",function(s){return s.delete(k)
 function allBlobKeys(){return tx("blobs","readonly",function(s){return s.getAllKeys()})}
 
 /* ---------- Zustand ---------- */
-var S={bw:{},visits:{},tag:"Übersicht",pos:null,urls:{},rec:null,dict:null,q:"",filter:"alle",bez:""};
+var S={bw:{},visits:{},tag:"Übersicht",pos:null,urls:{},rec:null,dict:null,q:"",filter:"alle",bez:"",route:ls("route",false)};
 var ORG=ls("org",null)||JSON.parse(JSON.stringify(DEF_ORG));
 if(!ORG.types||!ORG.types.length)ORG.types=JSON.parse(JSON.stringify(DEF_TYPES));if(!ORG.intervalle)ORG.intervalle=DEF_ORG.intervalle;
 function saveOrg(remote){if(!remote){ORG.upd=Date.now();markDirty("cfg:org")}lss("org",ORG);applyOrg()}
@@ -805,7 +806,7 @@ function lastChips(l){if(!l||!l.ja)return '<span class="chip">Noch keine Besicht
 /* Bauwerksliste = Startseite */
 function filtered(){
   var q=S.q.trim().toLowerCase();
-  return bwList().filter(function(b){
+  var list0=bwList().filter(function(b){
     var t=typeOf(b);
     if(q&&(b.nr+" "+b.name+" "+(b.adresse||"")+" "+grp(t)+" "+(b.bezirk||"")+" "+t.name).toLowerCase().indexOf(q)<0)return false;
     if(S.art&&t.id!==S.art)return false;
@@ -815,7 +816,24 @@ function filtered(){
     return true;
   }).map(function(b){return {b:b,d:S.pos&&b.lat!=null?dist(S.pos.lat,S.pos.lon,b.lat,b.lon):null}})
    .sort(function(a,b){return S.pos?((a.d==null)-(b.d==null)||(a.d||0)-(b.d||0)):natCmp(a.b.nr,b.b.nr)});
+  return S.route?routeSort(list0):list0;
 }
+/* ---------- Route ab Rathaus (Luftlinie, Rundtour) ---------- */
+var RATHAUS={lat:51.3150,lon:9.4925,name:"Rathaus Kassel"};
+function routeOrder(pts){var n=pts.length;if(!n)return [];var P=[RATHAUS].concat(pts),D=function(i,j){return dist(P[i].lat,P[i].lon,P[j].lat,P[j].lon)};
+  var left=pts.map(function(_,i){return i+1}),t=[0];while(left.length){var c=t[t.length-1],bi=0;for(var k=1;k<left.length;k++)if(D(c,left[k])<D(c,left[bi]))bi=k;t.push(left.splice(bi,1)[0])}t.push(0);
+  var imp=true,g=0;while(imp&&g++<200){imp=false;for(var i=1;i<t.length-2;i++)for(var j=i+1;j<t.length-1;j++){if(D(t[i-1],t[j])+D(t[i],t[j+1])<D(t[i-1],t[i])+D(t[j],t[j+1])-0.5){var r=t.slice(i,j+1).reverse();Array.prototype.splice.apply(t,[i,r.length].concat(r));imp=true}}}
+  var km=0;for(var q=1;q<t.length;q++)km+=D(t[q-1],t[q]);return {idx:t.slice(1,-1).map(function(i){return i-1}),m:km}}
+function routeSort(list){var open=list.filter(function(o){return !doneThisYear(o.b)&&!planSkip(o.b)}),geo=open.filter(function(o){return o.b.lat!=null}),nog=open.filter(function(o){return o.b.lat==null}),rest=list.filter(function(o){return open.indexOf(o)<0});
+  var R=routeOrder(geo.map(function(o){return {lat:o.b.lat,lon:o.b.lon}})),seq=(R.idx||[]).map(function(i,k){var o=geo[i];o.r=k+1;return o});
+  S.routeInfo={n:seq.length,m:R.m||0,nog:nog.length,stops:seq.map(function(o){return o.b})};
+  return seq.concat(nog.sort(function(a,b){return natCmp(a.b.nr,b.b.nr)}),rest.sort(function(a,b){return natCmp(a.b.nr,b.b.nr)}))}
+function routeLinks(stops){var pts=[RATHAUS].concat(stops,[RATHAUS]),out=[];for(var i=0;i<pts.length-1;i+=9){var seg=pts.slice(i,i+10);
+  out.push({von:i===0?"Rathaus":stops[i-1].nr,bis:i+9>=pts.length-1?"Rathaus":stops[i+8].nr,url:"https://www.google.com/maps/dir/"+seg.map(function(p){return p.lat.toFixed(6)+","+p.lon.toFixed(6)}).join("/")})}return out}
+function routeHtml(){var I=S.routeInfo;if(!I)return "";var h='<div class="glass panel" style="gap:8px"><div class="small"><b>Route ab Rathaus:</b> '+I.n+" offene Bauwerke in Reihenfolge"+(I.n?", Rundtour ≈ "+fmtDist(I.m)+" Luftlinie":"")+"</div>";
+  if(I.nog)h+='<div class="small" style="color:var(--warn)">'+I.nog+' Bauwerke ohne Position (stehen unten). <button type="button" class="btn soft sm" data-act="geoMissing">Positionen aus Adressen ermitteln</button></div>';
+  if(I.n)h+='<div class="row" style="gap:6px;flex-wrap:wrap">'+routeLinks(I.stops).map(function(l,i){return '<a class="btn soft sm" target="_blank" rel="noopener" href="'+esc(l.url)+'">Google Maps '+(i+1)+": "+esc(l.von)+" → "+esc(l.bis)+"</a>"}).join("")+"</div>";
+  return h+'<div class="small muted">Reihenfolge nach Luftlinie berechnet. Erledigte Bauwerke fallen automatisch raus.</div></div>'}
 function viewListe(){
   var all0=bwList(),y=year(),all=all0,arten=ORG.types.map(function(t){return {t:t,n:all.filter(function(b){return typeOf(b).id===t.id}).length}}).filter(function(o){return o.n});
   var all=all0;if(S.art&&!arten.some(function(o){return o.t.id===S.art})){S.art="";S.bez=""}
@@ -841,7 +859,7 @@ function viewListe(){
     '<div class="count"><span class="small muted"></span>'+
     '<div class="seg" role="group" aria-label="Filter"><button type="button" data-act="filt" data-f="alle" aria-pressed="'+(S.filter!=="offen")+'">Alle</button><button type="button" data-act="filt" data-f="offen" aria-pressed="'+(S.filter==="offen")+'">Noch offen</button><button type="button" data-act="filt" data-f="heute" aria-pressed="'+(S.filter==="heute")+'">Heute'+(plan().ids.length?" ("+plan().ids.filter(function(i){return doneToday(S.bw[i])}).length+"/"+plan().ids.length+")":"")+'</button></div></div>'+
     (S.filter==="heute"?'<button type="button" class="btn '+(S.planEdit?"":"soft ")+'sm" data-act="planEdit" style="align-self:flex-start">'+(S.planEdit?"Auswahl fertig":"Bauwerke für heute auswählen")+"</button>":"")+
-    (S.planEdit||S.selMode?"":'<button type="button" class="btn '+(S.hakEdit?"":"soft ")+'sm" data-act="hakEdit" style="align-self:flex-start">'+(S.hakEdit?"Abhaken fertig":"✓ Erledigte abhaken")+"</button>"+(S.hakEdit?'<span class="small muted">Bauwerke antippen, die '+y+' schon besichtigt sind (z. B. ohne Protokoll in der App). Nochmal antippen entfernt den Haken.</span>':""))+"</section>";
+    (S.planEdit||S.selMode||S.hakEdit?"":'<button type="button" class="btn '+(S.route?"":"soft ")+'sm" data-act="routeT" style="align-self:flex-start">'+(S.route?"Route ausblenden":"Route ab Rathaus")+"</button>")+(S.planEdit||S.selMode?"":'<button type="button" class="btn '+(S.hakEdit?"":"soft ")+'sm" data-act="hakEdit" style="align-self:flex-start">'+(S.hakEdit?"Abhaken fertig":"✓ Erledigte abhaken")+"</button>"+(S.hakEdit?'<span class="small muted">Bauwerke antippen, die '+y+' schon besichtigt sind (z. B. ohne Protokoll in der App). Nochmal antippen entfernt den Haken.</span>':""))+"</section>";
   h+='<div id="results">'+resultsHtml()+"</div>";
   return h;
 }
@@ -858,9 +876,9 @@ function tstat(b){var x=curVisit(b);if(x&&x.status==="abgeschlossen"&&x.datum!==
   var c=unsafe(b)?"bad":hasMangel(b)?"warn":"ok",w=unsafe(b)?"nicht verkehrssicher":hasMangel(b)?"Befund":"o. B.";
   return '<span class="ts '+c+'"><span><i class="sd"></i>'+w+"</span><small>"+deDate(b.letzte.datum)+"</small></span>"}
 function resultsHtml(){
-  var list=filtered();
+  S.routeInfo=null;var list=filtered(),rh=S.route&&!S.planEdit&&!S.hakEdit&&!S.selMode?routeHtml():"";
   if(!list.length)return '<div class="glass empty">'+(!bwList().length?"Noch keine Bauwerke angelegt.":S.filter==="offen"&&!S.q?"Alles erledigt – alle Bauwerke für "+year()+" besichtigt.":S.filter==="heute"&&!S.q?"Noch nichts für heute eingeplant. Oben „Bauwerke für heute auswählen“ tippen.":"Keine Bauwerke gefunden.")+'</div><a class="btn soft sm" href="#neu" style="align-self:center">+ Bauwerke hinzufügen</a>';
-  return '<div class="glass tlist"><div class="thead"><span>Nr.</span><span>Bauwerk</span><span style="text-align:right">Letzte</span></div>'+list.map(function(o){var b=o.b,t=typeOf(b);
+  return rh+'<div class="glass tlist"><div class="thead"><span>Nr.</span><span>Bauwerk</span><span style="text-align:right">Letzte</span></div>'+list.map(function(o){var b=o.b,t=typeOf(b);
     var sub=[b.bezirk?grp(t)+" "+b.bezirk:"",o.d!=null?"≈ "+fmtDist(o.d)+" Luftlinie":""].filter(Boolean).join(" · ");
     if(S.planEdit)return '<button type="button" class="trow" data-act="planToggle" data-bw="'+esc(b.id)+'" style="width:100%;border:0;border-bottom:1px solid var(--line);background:'+(inPlan(b.id)?"var(--okbg)":"transparent")+';font:inherit;text-align:left;cursor:pointer;color:inherit"><span class="tn">'+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+"</b>"+(sub?"<span>"+esc(sub)+"</span>":"")+'</span><span class="ts '+(inPlan(b.id)?"ok":"")+'">'+(inPlan(b.id)?"✓ heute":"+")+"</span></button>";
     if(S.hakEdit){var hk=hakOf(b),dz=doneThisYear(b),fest=dz&&!hk;return '<button type="button" class="trow" '+(fest?"disabled ":"")+'data-act="hakToggle" data-bw="'+esc(b.id)+'" style="width:100%;border:0;border-bottom:1px solid var(--line);background:'+(dz?"var(--okbg)":"transparent")+';font:inherit;text-align:left;cursor:'+(fest?"default":"pointer")+';color:inherit"><span class="tn"><i class="mk '+(dz?"ok":"op")+'">'+(dz?"✓":"")+"</i>"+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+"</b><span>"+(hk?"abgehakt "+deDate(hk.datum)+(hk.n?" · "+esc(hk.n):""):fest?"mit Protokoll / lt. Plan erledigt":esc(sub))+"</span></span><span class=\"ts "+(dz?"ok":"")+"\">"+(dz?"✓":"+")+"</span></button>"}
@@ -868,7 +886,7 @@ function resultsHtml(){
     if(S.selMode){var sv0=selVisit(b),on=!!(S.sel&&S.sel[b.id]);if(!sv0)return '<div class="trow skp"><span class="tn">'+mk+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+'</b><span>kein Protokoll vorhanden</span></span><span></span></div>';
       return '<div class="trow'+(on?" sel":"")+'"><button type="button" data-act="selRow" data-bw="'+esc(b.id)+'" style="display:contents;font:inherit;color:inherit"><span class="tn"><i class="mk '+(on?"ok":"op")+'">'+(on?"✓":"")+"</i>"+esc(b.nr)+'</span><span class="tm" style="text-align:left"><b>'+esc(b.name)+"</b><span>Protokoll "+deDate(sv0.datum)+" · "+sv0.fotos.length+" Fotos</span></span></button>"+
         (on?'<button type="button" class="self" data-act="selFoto" data-bw="'+esc(b.id)+'" aria-pressed="'+!!S.sel[b.id].f+'">'+(S.sel[b.id].f?"mit Fotos":"ohne Fotos")+"</button>":"<span></span>")+"</div>"}
-    return '<a class="trow'+(dy?" dn":sk?" skp":"")+'" href="#bw-'+esc(b.id)+'"><span class="tn">'+mk+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+"</b>"+(sub?"<span>"+esc(sub)+"</span>":"")+"</span>"+tstat(b)+"</a>"}).join("")+"</div>"+
+    return '<a class="trow'+(dy?" dn":sk?" skp":"")+'" href="#bw-'+esc(b.id)+'"><span class="tn">'+(S.route&&o.r?'<b class="rnum">'+o.r+'.</b> ':mk)+esc(b.nr)+'</span><span class="tm"><b>'+esc(b.name)+"</b>"+(sub?"<span>"+esc(sub)+"</span>":"")+"</span>"+tstat(b)+"</a>"}).join("")+"</div>"+
     selBar()+(S.selMode?"":
     '<div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px 16px 0"><a class="btn soft sm" href="#dash">Übersicht &amp; Dashboard</a><button type="button" class="btn soft sm" data-act="selStart">Protokolle auswählen &amp; drucken</button><a class="btn soft sm" href="#papier">Papierkorb'+(trashRows(null).length?" ("+trashRows(null).length+")":"")+"</a></div>")+
     (!S.selMode&&heuteFertig().length?'<div style="display:flex;justify-content:center;padding:16px"><button type="button" class="btn soft" data-act="heuteZip">Heute an mich senden ('+heuteFertig().length+' Bauwerke, WhatsApp)</button></div>':"");
@@ -2211,6 +2229,7 @@ document.addEventListener("click",function(ev){
   if(a==="planEdit"){S.planEdit=!S.planEdit;S.hakEdit=false;render();return}
   if(a==="geoMissing"){geoMissing(true);return}
   if(a==="hakEdit"){S.hakEdit=!S.hakEdit;render();return}
+  if(a==="routeT"){S.route=!S.route;lss("route",S.route);render();return}
   if(a==="hakToggle"){hakToggle(el.dataset.bw);return}
   if(a==="planToggle"){planToggle(el.dataset.bw);render();return}
   if(a==="massnOk"){var mb=S.bw[el.dataset.bw];if(!confirm("Maßnahme als erledigt eintragen?"))return;mb.massnOk=mb.letzte.datum;var mw=wer();mb.massnLog={t:new Date().toISOString(),n:mw.n,e:mw.e};saveB(mb);render();toast("Als erledigt eingetragen");return}
