@@ -1,0 +1,21 @@
+BauwerkCheck Standard 1.0.0
+Besichtigung von Ingenieurbauwerken – neutrale Fassung für Städte, Gemeinden und Landkreise
+
+EINRICHTEN
+ 1. Alle Dateien dieses Ordners auf einen Webspeicher mit https legen (kein Server-Programm und keine Datenbank nötig).
+ 2. App öffnen -> Einstellungen -> "Kommune und Vorlagen": Name, Amt, Kurzzeichen, Logo, Protokolltexte, Bauwerksarten.
+ 3. Mit "Einstellungen weitergeben -> Speichern" eine Datei erzeugen und auf den anderen Geräten laden.
+ 4. Beispieldaten entfernen, danach die eigene Bauwerksliste laden.
+
+BAUWERKSLISTE
+ Formate: .xlsx, .xlsm, .ods, .csv, .txt, .tsv, .json, .geojson oder aus Excel kopieren und einfügen.
+ Pflicht ist nur die Bezeichnung. Fehlende Nummern werden fortlaufend vergeben (BW 001 ...).
+ Das alte Format .xls bitte vorher in Excel als .xlsx speichern.
+
+DATEN
+ Bauwerke, Fotos und Protokolle liegen nur auf dem Gerät. Regelmäßig sichern (Einstellungen -> Verwaltung).
+ Optional: Abgleich über Google Drive mit eigener Client-ID der Kommune.
+ Nach außen gehen nur: Kartenbilder und Adresssuche (OpenStreetMap), Navigation (Google Maps), Diktat (Dienst des Browsers).
+
+Diese App ersetzt keine Bauwerksprüfung und keine SIB-Bauwerke-Datenbank. Die mitgelieferten Prüfpunkte sind
+Vorschläge und von der jeweiligen Kommune fachlich zu prüfen.
