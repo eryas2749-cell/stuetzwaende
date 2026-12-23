@@ -1,4 +1,4 @@
-BauwerkCheck Standard 1.0.0
+BauwerkCheck Standard 1.1.0
 Besichtigung von Ingenieurbauwerken – neutrale Fassung für Städte, Gemeinden und Landkreise
 
 EINRICHTEN

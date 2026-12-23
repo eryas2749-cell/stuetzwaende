@@ -1,6 +1,6 @@
 /* Offline-Cache für die App-Hülle. Daten liegen in IndexedDB, nicht im Cache. */
 const PREFIX = "bauwerkcheck-standard-";
-const CACHE = PREFIX + "v1.0.0";
+const CACHE = PREFIX + "v1.1.0";
 const FILES = ["./", "./index.html", "./jszip.min.js", "./jspdf.min.js", "./pdfjs.min.js", "./pdfjs.worker.min.js", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 
